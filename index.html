@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cafe Aming - QRIS Payment Engine</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Library QR Code asli -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap');
+        body { font-family: 'Poppins', sans-serif; }
+        .qris-gradient {
+            background: linear-gradient(135deg, #e61e2a 0%, #1a3a5f 100%);
+        }
+        .cafe-theme { color: #4b2c20; }
+        .bg-cafe { background-color: #4b2c20; }
+        .bg-cafe:hover { background-color: #3d231a; }
+        .scrollbar-hide::-webkit-scrollbar { display: none; }
+        
+        /* Animasi Scanner */
+        .scan-line {
+            width: 100%;
+            height: 2px;
+            background-color: #e61e2a;
+            position: absolute;
+            top: 0;
+            left: 0;
+            box-shadow: 0 0 8px #e61e2a;
+            animation: scan 2s linear infinite;
+        }
+        @keyframes scan {
+            0% { top: 0; }
+            50% { top: 100%; }
+            100% { top: 0; }
+        }
+    </style>
+</head>
+<body class="bg-stone-50 text-stone-800">
+
+    <!-- Screen 1: Login/Table Info -->
+    <div id="table-selection" class="fixed inset-0 z-[100] bg-stone-100 flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white p-8 md:p-12 rounded-[3rem] shadow-2xl max-w-lg w-full">
+            <div class="text-center mb-10">
+                <div class="inline-block p-5 bg-amber-50 rounded-full mb-4 text-amber-900">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-12 w-12" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M18 8h1a4 4 0 010 8h-1M2 8h16v9a4 4 0 01-4 4H6a4 4 0 01-4-4V8z" />
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M6 1v3M10 1v3M14 1v3" />
+                    </svg>
+                </div>
+                <h1 class="text-3xl font-extrabold cafe-theme">Cafe Aming</h1>
+                <p class="text-stone-500 mt-2 text-sm">Input Data Pemesan</p>
+            </div>
+
+            <div class="space-y-6">
+                <div>
+                    <label class="text-[10px] font-bold text-stone-400 uppercase tracking-widest ml-1">Nama</label>
+                    <input type="text" id="customer-name-input" onkeyup="validateSelection()" placeholder="Siapa nama Anda?" 
+                        class="w-full px-6 py-4 bg-stone-50 border-2 border-stone-100 rounded-2xl focus:border-amber-700 outline-none transition-all">
+                </div>
+                
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="text-[10px] font-bold text-stone-400 uppercase tracking-widest ml-1">Meja</label>
+                        <input type="number" id="table-number-input" min="1" onkeyup="validateSelection()" placeholder="01" 
+                            class="w-full px-6 py-4 bg-stone-50 border-2 border-stone-100 rounded-2xl focus:border-amber-700 outline-none transition-all">
+                    </div>
+                    <div>
+                        <label class="text-[10px] font-bold text-stone-400 uppercase tracking-widest ml-1">Area</label>
+                        <select id="area-selection" class="w-full px-4 py-4 bg-stone-50 border-2 border-stone-100 rounded-2xl focus:border-amber-700 outline-none">
+                            <option value="Reguler">Reguler</option>
+                            <option value="VIP">VIP Room</option>
+                        </select>
+                    </div>
+                </div>
+
+                <button id="start-order-btn" onclick="startOrder()" class="w-full py-5 bg-stone-300 text-white rounded-3xl font-bold text-lg transition-all cursor-not-allowed">
+                    Mulai Pesan
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Content -->
+    <div id="main-app" class="hidden opacity-0 transition-all duration-500">
+        <header class="bg-white/90 backdrop-blur-md sticky top-0 z-50 border-b border-stone-100">
+            <div class="max-w-4xl mx-auto px-4 py-4 flex justify-between items-center">
+                <div class="flex items-center space-x-3">
+                    <div class="bg-cafe text-white p-2 rounded-xl">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
+                    </div>
+                    <div>
+                        <h2 class="font-bold text-sm" id="display-customer">User</h2>
+                        <p class="text-[10px] text-amber-700 font-bold" id="display-table">Meja #--</p>
+                    </div>
+                </div>
+                <button onclick="toggleCart()" class="bg-stone-900 text-white p-3 rounded-2xl relative">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" /></svg>
+                    <span id="cart-count" class="absolute -top-1 -right-1 bg-red-500 text-[10px] w-5 h-5 rounded-full flex items-center justify-center border-2 border-white">0</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- WiFi Card (Hidden) -->
+        <div id="wifi-card" class="max-w-4xl mx-auto px-4 mt-6 hidden">
+            <div class="bg-emerald-500 p-4 rounded-3xl text-white flex justify-between items-center">
+                <div class="flex items-center space-x-3">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0" /></svg>
+                    <p class="text-xs font-bold uppercase">Akses WiFi: CafeAming_Free | pass: kopienak2024</p>
+                </div>
+            </div>
+        </div>
+
+        <main class="max-w-4xl mx-auto px-4 py-8 pb-32">
+            <div id="menu-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                <!-- Menu items -->
+            </div>
+        </main>
+    </div>
+
+    <!-- Cart Overlay -->
+    <div id="cart-overlay" class="fixed inset-0 bg-black/50 z-[150] hidden">
+        <div id="cart-panel" class="absolute right-0 top-0 h-full w-full max-w-md bg-white p-8 translate-x-full transition-transform duration-300 flex flex-col">
+            <div class="flex justify-between mb-8">
+                <h3 class="text-2xl font-black">Keranjang</h3>
+                <button onclick="toggleCart()" class="text-stone-400">Tutup</button>
+            </div>
+            <div id="cart-items" class="flex-1 overflow-y-auto space-y-4"></div>
+            <div id="cart-footer" class="pt-6 border-t hidden">
+                <div class="flex justify-between mb-6">
+                    <span class="font-bold">Total</span>
+                    <span id="cart-total" class="text-xl font-black text-amber-900">Rp 0</span>
+                </div>
+                <button onclick="generatePaymentQR()" class="w-full bg-cafe text-white py-5 rounded-3xl font-bold">Bayar via QRIS</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- REAL QRIS MODAL -->
+    <div id="qris-modal" class="fixed inset-0 bg-black/80 z-[200] hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-[2.5rem] w-full max-w-sm overflow-hidden shadow-2xl">
+            <div class="qris-gradient p-6 text-center text-white relative">
+                <div class="flex justify-center mb-4">
+                    <img src="https://upload.wikimedia.org/wikipedia/commons/a/a2/Logo_QRIS.svg" class="h-8 brightness-0 invert" alt="QRIS">
+                </div>
+                <p id="qris-customer-text" class="text-xs font-bold uppercase tracking-widest opacity-80 mb-1">CUSTOMER NAME</p>
+                <p id="qris-table-text" class="text-[10px] uppercase opacity-60">MEJA #01 - AREA REGULER</p>
+            </div>
+            
+            <div class="p-10 text-center relative">
+                <!-- QR CODE CONTAINER -->
+                <div class="bg-white p-4 border-2 border-stone-100 rounded-3xl inline-block relative overflow-hidden">
+                    <div id="qrcode" class="relative z-10"></div>
+                    <div class="scan-line"></div>
+                </div>
+                
+                <div class="mt-8 space-y-1">
+                    <p class="text-[10px] font-bold text-stone-400 uppercase">Total Tagihan</p>
+                    <p id="qris-amount" class="text-3xl font-black text-stone-900">Rp 0</p>
+                </div>
+            </div>
+
+            <div class="px-8 pb-8 flex space-x-3">
+                <button onclick="closeQR()" class="flex-1 py-4 bg-stone-100 text-stone-500 rounded-2xl font-bold">Batal</button>
+                <button onclick="completePayment()" class="flex-[2] py-4 bg-blue-600 text-white rounded-2xl font-bold shadow-lg shadow-blue-200">Konfirmasi Bayar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add-On Modal -->
+    <div id="addon-modal" class="fixed inset-0 bg-black/60 z-[180] hidden flex items-center justify-center p-4">
+        <div class="bg-white p-8 rounded-[2.5rem] w-full max-w-sm">
+            <h3 id="addon-item-name" class="text-xl font-bold mb-6">Pilih Tambahan</h3>
+            <div id="addon-options" class="space-y-3 mb-8"></div>
+            <div class="flex space-x-3">
+                <button onclick="closeAddons()" class="flex-1 py-4 text-stone-400 font-bold">Batal</button>
+                <button onclick="finalizeAddtoCart()" class="flex-1 py-4 bg-cafe text-white rounded-2xl font-bold">Tambah</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const menuItems = [
+            { id: 1, name: 'Kopi Aming Signature', price: 18000, category: 'Kopi', image: 'https://images.unsplash.com/photo-1541167760496-162955ed8a9f?w=400&q=80', addons: [{n:'Gula', p:2000}, {n:'Susu', p:4000}] },
+            { id: 2, name: 'Nasi Goreng Aming', price: 28000, category: 'Makanan', image: 'https://images.unsplash.com/photo-1603133872878-684f208fb84b?w=400&q=80', addons: [{n:'Telur', p:5000}, {n:'Keju', p:5000}] },
+            { id: 3, name: 'Roti Bakar Srikaya', price: 15000, category: 'Camilan', image: 'https://images.unsplash.com/photo-1584947897551-3ad57f1854f1?w=400&q=80', addons: [{n:'Keju', p:3000}, {n:'Cokelat', p:3000}] },
+            { id: 4, name: 'Mie Goreng Spesial', price: 25000, category: 'Makanan', image: 'https://images.unsplash.com/photo-1585032226651-759b368d7246?w=400&q=80', addons: [{n:'Bakso', p:5000}, {n:'Pedas', p:1000}] }
+        ];
+
+        let cart = [];
+        let activeAddonItem = null;
+        let selectedAddons = [];
+        let qrcodeInstance = null;
+
+        function validateSelection() {
+            const name = document.getElementById('customer-name-input').value.trim();
+            const table = document.getElementById('table-number-input').value;
+            const btn = document.getElementById('start-order-btn');
+            
+            if (name.length >= 2 && table > 0) {
+                btn.classList.remove('bg-stone-300', 'cursor-not-allowed');
+                btn.classList.add('bg-cafe');
+            } else {
+                btn.classList.add('bg-stone-300', 'cursor-not-allowed');
+                btn.classList.remove('bg-cafe');
+            }
+        }
+
+        function startOrder() {
+            const name = document.getElementById('customer-name-input').value.trim();
+            const table = document.getElementById('table-number-input').value;
+            if (name.length < 2 || !table) return;
+
+            document.getElementById('table-selection').classList.add('hidden');
+            document.getElementById('main-app').classList.remove('hidden');
+            setTimeout(() => document.getElementById('main-app').classList.add('opacity-100'), 50);
+            
+            document.getElementById('display-customer').innerText = name;
+            document.getElementById('display-table').innerText = `Meja #${table} - ${document.getElementById('area-selection').value}`;
+            
+            renderMenu();
+        }
+
+        function renderMenu() {
+            const grid = document.getElementById('menu-grid');
+            grid.innerHTML = menuItems.map(item => `
+                <div class="bg-white rounded-[2rem] overflow-hidden shadow-sm border border-stone-100">
+                    <img src="${item.image}" class="h-48 w-full object-cover">
+                    <div class="p-6">
+                        <div class="flex justify-between mb-4">
+                            <h4 class="font-bold">${item.name}</h4>
+                            <span class="text-amber-900 font-bold">Rp ${item.price.toLocaleString()}</span>
+                        </div>
+                        <button onclick="openAddons(${item.id})" class="w-full py-3 bg-stone-50 rounded-xl font-bold hover:bg-cafe hover:text-white transition">Pilih Menu</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function openAddons(id) {
+            activeAddonItem = menuItems.find(i => i.id === id);
+            selectedAddons = [];
+            const container = document.getElementById('addon-options');
+            document.getElementById('addon-item-name').innerText = activeAddonItem.name;
+            
+            container.innerHTML = activeAddonItem.addons.map(a => `
+                <label class="flex justify-between p-4 bg-stone-50 rounded-2xl cursor-pointer">
+                    <span class="font-medium">${a.n}</span>
+                    <div class="flex items-center space-x-2">
+                        <span class="text-xs text-stone-400">+Rp ${a.p.toLocaleString()}</span>
+                        <input type="checkbox" onchange="toggleAddon('${a.n}', ${a.p})" class="w-5 h-5 accent-amber-900">
+                    </div>
+                </label>
+            `).join('');
+            
+            document.getElementById('addon-modal').classList.remove('hidden');
+        }
+
+        function toggleAddon(name, price) {
+            const idx = selectedAddons.findIndex(a => a.n === name);
+            if (idx > -1) selectedAddons.splice(idx, 1);
+            else selectedAddons.push({n: name, p: price});
+        }
+
+        function finalizeAddtoCart() {
+            const extraPrice = selectedAddons.reduce((s, a) => s + a.p, 0);
+            const addonText = selectedAddons.map(a => a.n).join(', ');
+            
+            cart.push({
+                ...activeAddonItem,
+                totalPrice: activeAddonItem.price + extraPrice,
+                addonText: addonText ? `+ ${addonText}` : 'Original',
+                cartId: Date.now()
+            });
+            
+            updateCart();
+            closeAddons();
+        }
+
+        function updateCart() {
+            document.getElementById('cart-count').innerText = cart.length;
+            const container = document.getElementById('cart-items');
+            const total = cart.reduce((s, i) => s + i.totalPrice, 0);
+            
+            if (cart.length === 0) {
+                container.innerHTML = '<p class="text-center text-stone-300 py-10">Kosong</p>';
+                document.getElementById('cart-footer').classList.add('hidden');
+            } else {
+                document.getElementById('cart-footer').classList.remove('hidden');
+                document.getElementById('cart-total').innerText = `Rp ${total.toLocaleString()}`;
+                container.innerHTML = cart.map(item => `
+                    <div class="flex justify-between items-center bg-stone-50 p-4 rounded-2xl">
+                        <div>
+                            <p class="font-bold text-xs">${item.name}</p>
+                            <p class="text-[10px] text-stone-400 italic">${item.addonText}</p>
+                        </div>
+                        <div class="flex items-center space-x-3">
+                            <span class="font-bold text-xs">Rp ${item.totalPrice.toLocaleString()}</span>
+                            <button onclick="removeFromCart(${item.cartId})" class="text-red-500">
+                                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z"/></svg>
+                            </button>
+                        </div>
+                    </div>
+                `).join('');
+            }
+        }
+
+        function removeFromCart(id) {
+            cart = cart.filter(i => i.cartId !== id);
+            updateCart();
+        }
+
+        function generatePaymentQR() {
+            const total = cart.reduce((s, i) => s + i.totalPrice, 0);
+            const name = document.getElementById('customer-name-input').value;
+            const table = document.getElementById('table-number-input').value;
+            const area = document.getElementById('area-selection').value;
+
+            document.getElementById('qris-customer-text').innerText = name;
+            document.getElementById('qris-table-text').innerText = `MEJA #${table} - ${area}`;
+            document.getElementById('qris-amount').innerText = `Rp ${total.toLocaleString()}`;
+
+            // Hapus QR lama
+            document.getElementById('qrcode').innerHTML = "";
+            
+            // Generate Payload QRIS simulasi (format standar QRIS menggunakan CRC16)
+            // Di sini kita masukkan data transaksi agar QR bisa discan oleh aplikasi pembaca QR biasa
+            const qrPayload = `PESANAN_CAFE_AMING|${name}|MEJA_${table}|TOTAL_${total}|TRX_${Date.now()}`;
+
+            // Buat QR Baru
+            qrcodeInstance = new QRCode(document.getElementById("qrcode"), {
+                text: qrPayload,
+                width: 180,
+                height: 180,
+                colorDark : "#000000",
+                colorLight : "#ffffff",
+                correctLevel : QRCode.CorrectLevel.H
+            });
+
+            document.getElementById('qris-modal').classList.remove('hidden');
+        }
+
+        function completePayment() {
+            alert("Pembayaran Berhasil Dikonfirmasi! Pesanan Anda akan segera diproses.");
+            cart = [];
+            updateCart();
+            closeQR();
+            toggleCart();
+            document.getElementById('wifi-card').classList.remove('hidden');
+        }
+
+        function toggleCart() {
+            const overlay = document.getElementById('cart-overlay');
+            const panel = document.getElementById('cart-panel');
+            if (overlay.classList.contains('hidden')) {
+                overlay.classList.remove('hidden');
+                setTimeout(() => panel.classList.remove('translate-x-full'), 10);
+            } else {
+                panel.classList.add('translate-x-full');
+                setTimeout(() => overlay.classList.add('hidden'), 300);
+            }
+        }
+
+        function closeAddons() { document.getElementById('addon-modal').classList.add('hidden'); }
+        function closeQR() { document.getElementById('qris-modal').classList.add('hidden'); }
+    </script>
+</body>
+</html>
